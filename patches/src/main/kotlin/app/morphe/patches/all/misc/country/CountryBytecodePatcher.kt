@@ -3,10 +3,9 @@ package app.morphe.patches.all.misc.country
 import app.morphe.patcher.patch.classDefForEach
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -143,27 +142,11 @@ object CountryBytecodePatcher {
     }
 
     /**
-     * Replaces a boolean method body cleanly with `const/4 v0, <0|1>; return v0`.
-     * Uses `dexlib2` builders directly with register count >= max(1, existing).
+     * Replaces a boolean method body cleanly using Morphe Patcher's `returnEarly`.
      */
     private fun overrideBooleanMethod(method: MutableMethod, value: Boolean): Boolean {
-        val existingImpl = method.implementation ?: return false
-        val newRegCount = existingImpl.registerCount.coerceAtLeast(1)
-        val newImpl = MutableMethodImplementation(newRegCount)
-        newImpl.addInstruction(
-            BuilderInstruction11n(
-                Opcode.CONST_4,
-                0,
-                if (value) 1 else 0,
-            )
-        )
-        newImpl.addInstruction(
-            BuilderInstruction11x(
-                Opcode.RETURN,
-                0,
-            )
-        )
-        method.setImplementation(newImpl)
+        if (method.implementation == null) return false
+        method.returnEarly(if (value) 1 else 0)
         return true
     }
 }

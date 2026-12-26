@@ -37,7 +37,7 @@ def test_iso_data():
 
 def test_patches_list_and_options():
     pl = json.loads((ROOT / "patches-list.json").read_text(encoding="utf-8"))
-    assert pl["version"] == "1.0.1"
+    assert pl["version"] == "1.0.2"
     assert len(pl["patches"]) == 1
     patch = pl["patches"][0]
     assert patch["name"] == "Country Restriction Bypasser"

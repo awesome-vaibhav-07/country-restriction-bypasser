@@ -1052,9 +1052,9 @@ function scanDexStringsAndMethods(dexBytes, dexName, findings, seen) {
     "ro.csc.countryiso_code", "ro.boot.wificountrycode",
     "persist.sys.country", "persist.sys.locale", "ro.miui.region"
   ];
-  const IP_GEO = ["ipinfo.io", "ip-api.com", "ipapi.co", "maxmind", "geoip", "cdn-cgi/trace"];
-  const SERVER_ERR = ["not_available_in_your_country", "country_not_supported", "geo_blocked", "restricted_region", "unavailable for legal reasons"];
-  const API_PARAMS = ["country_code", "x-country-code", "cf-ipcountry", "storefront_country", "market_country"];
+  const IP_GEO = ["ipinfo.io", "ip-api.com", "ipapi.co", "api.ipify.org", "icanhazip.com", "ifconfig.me/ip", "maxmind", "geoip", "cdn-cgi/trace"];
+  const SERVER_ERR = ["not_available_in_your_country", "country_not_supported", "geo_blocked", "restricted_region", "unavailable for legal reasons", "/main/page_not_available", "notavailableactivity"];
+  const API_PARAMS = ["country_code", "x-country-code", "x-country", "x-client-info", "x-client-status", "cf-ipcountry", "storefront_country", "market_country"];
 
   const scanLimit = Math.min(stringCount, 45000);
   for (let i = 0; i < scanLimit; i++) {
@@ -1156,7 +1156,7 @@ function scanDexStringsAndMethods(dexBytes, dexName, findings, seen) {
         detail: "Country.getCountryIso()",
         action: "Replace returned ISO alpha-2 code"
       });
-    } else if (cls === "Ljava/util/Locale;" && ["getCountry", "getISO3Country", "toLanguageTag"].includes(name)) {
+    } else if (cls === "Ljava/util/Locale;" && ["getCountry", "getISO3Country", "getLanguage", "toLanguageTag"].includes(name)) {
       addFinding("LOC|" + name, {
         category: "Locale / Language Tag",
         bypassability: "bypassable",
@@ -1164,6 +1164,15 @@ function scanDexStringsAndMethods(dexBytes, dexName, findings, seen) {
         location: `${dexName} -> ${cls}->${name}()`,
         detail: `Locale.${name}()`,
         action: "Spoof in region-check contexts (strict mode enabled by default)"
+      });
+    } else if ((cls === "Landroid/content/res/Configuration;" && name === "getLocales") ||
+               (cls === "Landroid/os/LocaleList;" && name === "getDefault")) {
+      addFinding("LOCLIST|" + cls + "|" + name, {
+        category: "Locale / Language Tag",
+        bypassability: "partial",
+        location: `${dexName} -> ${cls}->${name}()`,
+        detail: `${cls.split("/").pop().replace(";", "")}.${name}() (LocaleList object)`,
+        action: "Reported only — downstream getCountry()/getLanguage() calls are targeted"
       });
     } else if (cls === "Ljava/util/TimeZone;" && name === "getID") {
       addFinding("TZ|" + name, {
@@ -1452,7 +1461,7 @@ function buildConfigPayload() {
   const c = byAlpha2[state.selectedCode];
   return {
     patch: "Country Restriction Bypasser",
-    version: "1.0.0",
+    version: "1.0.2",
     targetApk: state.apkName || "unknown.apk",
     countryProfile: c,
     options: {
@@ -1471,7 +1480,7 @@ function buildCliCommand() {
       .map(o => `-O ${o.key}=${state.options[o.key]}`),
   ].join(" \\\n  ");
   const apk = state.apkName || "target.apk";
-  return `morphe-cli patch \\\n  --patches patches-1.0.0.mpp \\\n  --enable "Country Restriction Bypasser" \\\n  ${opts} \\\n  --out patched-${apk} \\\n  "${apk}"`;
+  return `morphe-cli patch \\\n  --patches patches-1.0.2.mpp \\\n  --enable "Country Restriction Bypasser" \\\n  ${opts} \\\n  --out patched-${apk} \\\n  "${apk}"`;
 }
 
 function renderResults() {

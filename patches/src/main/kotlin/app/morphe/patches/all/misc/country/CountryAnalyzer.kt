@@ -23,6 +23,8 @@ object CountryAnalyzer {
     private val SUBSCRIPTION_INFO_DESCRIPTOR = "Landroid/telephony/SubscriptionInfo;"
     private val COUNTRY_DESCRIPTOR = "Landroid/location/Country;"
     private val LOCALE_DESCRIPTOR = "Ljava/util/Locale;"
+    private val LOCALE_LIST_DESCRIPTOR = "Landroid/os/LocaleList;"
+    private val CONFIGURATION_DESCRIPTOR = "Landroid/content/res/Configuration;"
     private val TIMEZONE_DESCRIPTOR = "Ljava/util/TimeZone;"
     private val CURRENCY_DESCRIPTOR = "Ljava/util/Currency;"
     private val SYSTEM_PROPS_DESCRIPTORS = setOf(
@@ -92,12 +94,14 @@ object CountryAnalyzer {
 
     private val API_PARAM_MARKERS = listOf(
         "country_code", "countrycode", "gl=", "geo=", "x-country-code",
+        "x-country", "x-client-info", "x-client-status",
         "x-region", "cf-ipcountry", "x-geo-country", "accept-language",
         "market_country", "storefront_country",
     )
 
     private val IP_GEO_MARKERS = listOf(
-        "ipinfo.io", "ip-api.com", "ipapi.co", "geoip", "maxmind",
+        "ipinfo.io", "ip-api.com", "ipapi.co", "api.ipify.org", "icanhazip.com",
+        "ifconfig.me/ip", "geoip", "maxmind",
         "cdn-cgi/trace", "freegeoip", "ipgeolocation.io", "ipdata.co",
     )
 
@@ -112,7 +116,18 @@ object CountryAnalyzer {
         "region_restricted",
         "unavailable for legal reasons",
         "unsupported_country",
+        "/main/page_not_available",
+        "notavailableactivity",
     )
+
+    private val STANDARD_DRM_PLAYER_PREFIXES = listOf(
+        "Lcom/google/android/exoplayer2/",
+        "Landroidx/media3/",
+        "Lcom/cicada/player/",
+        "Lcom/mbridge/msdk/playercommon/exoplayer2/",
+    )
+
+    private val SERVER_GEO_HTTP_CODES = setOf(451, 471, 472)
 
     private val PLAY_INTEGRITY_MARKERS = listOf(
         "Lcom/google/android/play/core/integrity/",
@@ -156,9 +171,19 @@ object CountryAnalyzer {
 
                 val distinctIsoCodes = HashSet<String>()
                 var hasStringEquals = false
+                val observedHttpCodes = HashSet<Int>()
+                var callsResponseCode = false
 
                 for (index in instructions.indices) {
                     val insn = instructions[index]
+
+                    // Track literal HTTP geo/block status codes inside interceptor-like methods.
+                    if (insn is com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction) {
+                        val lit = insn.narrowLiteral
+                        if (lit in SERVER_GEO_HTTP_CODES) {
+                            observedHttpCodes.add(lit)
+                        }
+                    }
 
                     // 1. Inspect string literals for API params, IP geo, server errors, ISO allowlists.
                     if (insn is ReferenceInstruction && insn.reference is StringReference) {
@@ -229,6 +254,29 @@ object CountryAnalyzer {
                     if (defining == "Ljava/lang/String;" && (name == "equals" || name == "equalsIgnoreCase")) {
                         hasStringEquals = true
                     }
+                    if (defining == "Lokhttp3/Response;" && name == "code") {
+                        callsResponseCode = true
+                    }
+
+                    // Informational detection of Configuration.getLocales() / LocaleList.getDefault().
+                    if ((defining == CONFIGURATION_DESCRIPTOR && name == "getLocales") ||
+                        (defining == LOCALE_LIST_DESCRIPTOR && name == "getDefault")
+                    ) {
+                        val key = "LOCLIST|$type|${method.name}|$defining|$name"
+                        if (seenServerSignals.add(key)) {
+                            findings.add(
+                                DetectionFinding(
+                                    category = DetectionCategory.LOCALE,
+                                    bypassability = Bypassability.PARTIAL,
+                                    classType = type,
+                                    methodName = method.name,
+                                    detail = "${defining.substringAfterLast('/').removeSuffix(";")}.$name() (LocaleList object; not string-replaced)",
+                                    proposedAction = "Reported only — returns LocaleList rather than String; downstream getCountry()/getLanguage() calls are targeted.",
+                                    hasRegionContext = methodHasRegionContext,
+                                )
+                            )
+                        }
+                    }
 
                     // Server-only attestation / DRM / Play Billing signals.
                     if (PLAY_INTEGRITY_MARKERS.any { defining.startsWith(it) || name.contains(it) }) {
@@ -248,16 +296,26 @@ object CountryAnalyzer {
                         continue
                     }
                     if (defining == "Landroid/media/MediaDrm;") {
-                        val key = "DRM|$type"
+                        val isStandardPlayerInit = STANDARD_DRM_PLAYER_PREFIXES.any { type.startsWith(it) } &&
+                            name != "getKeyRequest"
+                        val key = "DRM|$type|$name"
                         if (seenServerSignals.add(key)) {
                             findings.add(
                                 DetectionFinding(
                                     category = DetectionCategory.DRM_GEO,
-                                    bypassability = Bypassability.SERVER_ONLY,
+                                    bypassability = if (isStandardPlayerInit) Bypassability.PARTIAL else Bypassability.SERVER_ONLY,
                                     classType = type,
                                     methodName = method.name,
-                                    detail = "MediaDrm / Widevine usage ($defining->$name)",
-                                    proposedAction = "Not modified — DRM license servers enforce territory server-side.",
+                                    detail = if (isStandardPlayerInit) {
+                                        "Standard player MediaDrm init ($defining->$name) — may not indicate geo-blocking"
+                                    } else {
+                                        "MediaDrm / Widevine license usage ($defining->$name)"
+                                    },
+                                    proposedAction = if (isStandardPlayerInit) {
+                                        "Informational only — standard ExoPlayer/Cicada DRM support check."
+                                    } else {
+                                        "Not modified — DRM license servers enforce territory server-side."
+                                    },
                                 )
                             )
                         }
@@ -321,6 +379,24 @@ object CountryAnalyzer {
                                 category = candidate.category,
                                 spoofValue = candidate.spoofValue,
                                 detail = candidate.detail,
+                            )
+                        )
+                    }
+                }
+
+                // 2b. Detect OkHttp interceptors checking HTTP 451 / 471 / 472 (server geo-block handler).
+                if (callsResponseCode && observedHttpCodes.isNotEmpty()) {
+                    val key = "HTTPBLK|$type|${method.name}"
+                    if (seenServerSignals.add(key)) {
+                        val codes = observedHttpCodes.sorted().joinToString(", ")
+                        findings.add(
+                            DetectionFinding(
+                                category = DetectionCategory.SERVER_ERROR,
+                                bypassability = Bypassability.SERVER_ONLY,
+                                classType = type,
+                                methodName = method.name,
+                                detail = "HTTP interceptor handles server block status code(s): $codes",
+                                proposedAction = "Cannot bypass server rejection client-side — requires an eligible exit IP.",
                             )
                         )
                     }
@@ -413,27 +489,30 @@ object CountryAnalyzer {
         val name = ref.name
         val ret = ref.returnType
 
-        if (def == TELEPHONY_DESCRIPTOR && ret == "Ljava/lang/String;" && ref.parameterTypes.isEmpty()) {
+        val isNoArgOrIntSlot = ref.parameterTypes.isEmpty() ||
+            (ref.parameterTypes.size == 1 && ref.parameterTypes[0] == "I")
+        if (def == TELEPHONY_DESCRIPTOR && ret == "Ljava/lang/String;" && isNoArgOrIntSlot) {
+            val slotSuffix = if (ref.parameterTypes.isEmpty()) "()" else "(int)"
             return when (name) {
                 "getSimCountryIso" -> MatchedCall(
                     DetectionCategory.TELEPHONY_SIM,
                     target.alpha2Lower,
-                    "TelephonyManager.getSimCountryIso()",
+                    "TelephonyManager.getSimCountryIso$slotSuffix",
                 )
                 "getNetworkCountryIso" -> MatchedCall(
                     DetectionCategory.TELEPHONY_SIM,
                     target.alpha2Lower,
-                    "TelephonyManager.getNetworkCountryIso()",
+                    "TelephonyManager.getNetworkCountryIso$slotSuffix",
                 )
                 "getSimOperator" -> MatchedCall(
                     DetectionCategory.TELEPHONY_SIM,
                     target.operatorNumeric,
-                    "TelephonyManager.getSimOperator() [MCC/MNC]",
+                    "TelephonyManager.getSimOperator$slotSuffix [MCC/MNC]",
                 )
                 "getNetworkOperator" -> MatchedCall(
                     DetectionCategory.TELEPHONY_SIM,
                     target.operatorNumeric,
-                    "TelephonyManager.getNetworkOperator() [MCC/MNC]",
+                    "TelephonyManager.getNetworkOperator$slotSuffix [MCC/MNC]",
                 )
                 else -> null
             }
@@ -481,6 +560,11 @@ object CountryAnalyzer {
                     DetectionCategory.LOCALE,
                     target.alpha3,
                     "Locale.getISO3Country()${if (!methodHasRegionContext) " [non-region context]" else ""}",
+                )
+                "getLanguage" -> MatchedCall(
+                    DetectionCategory.LOCALE,
+                    target.language,
+                    "Locale.getLanguage()${if (!methodHasRegionContext) " [non-region context]" else ""}",
                 )
                 "toLanguageTag" -> if (methodHasRegionContext) {
                     MatchedCall(

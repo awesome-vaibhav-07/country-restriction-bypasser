@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T09:56:00",
-  "description": "## [1.0.1]\n\n### Bug Fixes\n\n- Close `ResourceXml` handles with `.use { ... }` for `AndroidManifest.xml`, `res/values/strings.xml`, and `res/values/bools.xml` (fixes `IllegalStateException: AndroidManifest.xml is already open` during `writeApk()`).\n- Combine manifest region updates and summary metadata into a single open/close pass.",
-  "download_url": "https://github.com/awesome-vaibhav-07/country-restriction-bypasser/releases/download/v1.0.1/patches-1.0.1.mpp",
+  "created_at": "2026-12-26T10:08:00",
+  "description": "## [1.0.2]\n\n### Improvements\n\n- Added dual-SIM `TelephonyManager` overload support (`getSimCountryIso(int)`, `getNetworkCountryIso(int)`, `getSimOperator(int)`, `getNetworkOperator(int)`).\n- Added `Locale.getLanguage()` spoofing (respecting strict region-context mode).\n- Added detection of `Configuration.getLocales()`, `LocaleList.getDefault()`, `X-Country` / `X-Client-Info` / `X-Client-Status` headers, and additional IP lookup services (`api.ipify.org`, `icanhazip.com`, `ifconfig.me/ip`).\n- Added detection of server-side HTTP block interceptors (HTTP `451`/`471`/`472`, `/main/page_not_available`, `NotAvailableActivity`) reported honestly as `SERVER_ONLY`.\n- Reduced false-positive `MediaDrm` geo-block warnings for standard ExoPlayer/Cicada/MBridge init calls.\n- Synced companion UI DEX scanner with `v1.0.2`.",
+  "download_url": "https://github.com/awesome-vaibhav-07/country-restriction-bypasser/releases/download/v1.0.2/patches-1.0.2.mpp",
   "signature_download_url": "",
-  "version": "1.0.1"
+  "version": "1.0.2"
 }

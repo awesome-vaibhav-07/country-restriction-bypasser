@@ -90,8 +90,12 @@ object CountryReportWriter {
         if (report.serverOnlyCount > 0) {
             sb.appendLine()
             sb.appendLine(" WARNING: ${report.serverOnlyCount} server-side restriction signal(s) were detected.")
-            sb.appendLine(" Client-side patching CANNOT bypass IP geolocation, DRM, Play Integrity,")
-            sb.appendLine(" Play Billing country, or server-enforced geo-blocks.")
+            val hasHttpBlock = report.findings.any { it.category == DetectionCategory.SERVER_ERROR }
+            if (hasHttpBlock) {
+                sb.appendLine(" Server-side HTTP geo-block handler(s) detected (e.g. HTTP 451/471/472 or NotAvailable screen).")
+            }
+            sb.appendLine(" Client-side patching CANNOT bypass IP geolocation, server HTTP rejections,")
+            sb.appendLine(" Play Integrity, Play Billing country, or DRM license-server checks.")
         }
         sb.appendLine("================================================================")
         logger.info(sb.toString())

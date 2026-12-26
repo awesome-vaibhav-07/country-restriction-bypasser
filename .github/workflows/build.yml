@@ -39,5 +39,7 @@ jobs:
         with:
           name: country-restriction-bypasser-mpp
           path: |
-            patches/build/libs/*.mpp
+            patches/build/libs/patches-*.mpp
+            !patches/build/libs/*-javadoc.mpp
+            !patches/build/libs/*-sources.mpp
             patches-list.json

@@ -36,7 +36,13 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME:-v1.0.0}"
-          MPP=$(ls patches/build/libs/patches-*.mpp | head -n 1)
+          VER="${TAG#v}"
+          MPP="patches/build/libs/patches-${VER}.mpp"
+          if [ ! -f "$MPP" ]; then
+            MPP=$(ls patches/build/libs/patches-*.mpp | grep -vE '-(javadoc|sources)\.mpp$' | head -n 1)
+          fi
+          ls -lh "$MPP"
+          gh release delete-asset "$TAG" "patches-${VER}-javadoc.mpp" --yes 2>/dev/null || true
           gh release create "$TAG" "$MPP" patches-list.json patches-bundle.json \
             --title "Country Restriction Bypasser $TAG" \
             --generate-notes || \

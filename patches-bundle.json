@@ -1,0 +1,7 @@
+{
+  "created_at": "2026-12-26T09:40:00",
+  "description": "## [1.0.0]\n\nInitial release of **Country Restriction Bypasser** for Morphe.\n\n- Complete ISO 3166-1 country registry (all 249 countries & territories, with popular countries pinned first)\n- Static DEX, AndroidManifest, and resource analyzer distinguishing client-bypassable, partial, and server-only restrictions\n- Register-safe call-site bytecode patching for TelephonyManager, SubscriptionInfo, CountryDetector, SystemProperties, Locale, TimeZone, Currency, and opt-in eligibility helpers\n- Companion Material 3 Liquid Glass analyzer & country selector UI",
+  "download_url": "https://github.com/awesome-vaibhav-07/country-restriction-bypasser/releases/download/v1.0.0/patches-1.0.0.mpp",
+  "signature_download_url": "",
+  "version": "1.0.0"
+}

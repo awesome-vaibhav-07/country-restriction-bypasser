@@ -437,7 +437,7 @@ def generate_patches_list(sorted_countries):
                     "logs a detailed report separating bypassable vs server-only checks, "
                     "and applies targeted ISO 3166-1 spoofing."
                 ),
-                "default": True,
+                "default": False,
                 "category": "Region & Privacy",
                 "compatiblePackages": None,
                 "options": [

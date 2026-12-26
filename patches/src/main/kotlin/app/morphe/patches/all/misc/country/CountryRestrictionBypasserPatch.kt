@@ -9,7 +9,7 @@ import java.util.logging.Logger
 val countryRestrictionBypasserPatch = patch(
     name = "Country Restriction Bypasser",
     description = "Analyses the target APK for client-side country/region restrictions, logs a detailed report separating bypassable vs server-only checks, and applies targeted ISO 3166-1 spoofing.",
-    default = true,
+    default = false,
 ) {
     category("Region & Privacy")
 

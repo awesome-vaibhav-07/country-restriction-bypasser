@@ -5,7 +5,6 @@ import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -57,7 +56,6 @@ object CountryBytecodePatcher {
             val classElig = eligByClass[classDef.type].orEmpty().associateBy { it.methodSignature }
 
             for (method in mutableClass.methods) {
-                if (method !is MutableMethod) continue
                 val sig = CountryAnalyzer.buildSignature(method)
 
                 // Experimental opt-in eligibility helper override.
@@ -74,7 +72,7 @@ object CountryBytecodePatcher {
 
                 // Safe call-site result replacement.
                 val targets = classCalls[sig] ?: continue
-                val impl = method.implementation as? MutableMethodImplementation ?: continue
+                val impl = method.implementation ?: continue
                 val sorted = targets.sortedByDescending { it.instructionIndex }
                 var methodModified = false
 

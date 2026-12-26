@@ -37,7 +37,7 @@ def test_iso_data():
 
 def test_patches_list_and_options():
     pl = json.loads((ROOT / "patches-list.json").read_text(encoding="utf-8"))
-    assert pl["version"] == "1.0.0"
+    assert pl["version"] == "1.0.1"
     assert len(pl["patches"]) == 1
     patch = pl["patches"][0]
     assert patch["name"] == "Country Restriction Bypasser"
@@ -77,6 +77,11 @@ def test_kotlin_files_integrity():
         stripped = re.sub(r'/\*[\s\S]*?\*/', '', stripped)
         assert stripped.count("{") == stripped.count("}"), f"Unbalanced braces in {f.name}"
         assert stripped.count("(") == stripped.count(")"), f"Unbalanced parens in {f.name}"
+        # Ensure every resourceXml / resourceXmlOrNull call is closed via .use {
+        for m in re.finditer(r'\bresourceXml(?:OrNull)?\([^)]*\)\s*\??\.\s*(\w+)', stripped):
+            assert m.group(1) == "use", f"Unclosed resourceXml call in {f.name}: {m.group(0)}"
+        unclosed = re.findall(r'val\s+\w+\s*=\s*resourceXml(?:OrNull)?\(', stripped)
+        assert not unclosed, f"resourceXml assigned without .use in {f.name}"
     print(f"[PASS] All {len(kt_files)} Kotlin patch files passed structural & API hygiene checks")
 
 
